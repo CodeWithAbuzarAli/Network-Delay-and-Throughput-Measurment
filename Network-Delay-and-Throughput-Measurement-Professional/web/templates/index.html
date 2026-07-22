@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NPS Dashboard - Network Performance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=9) }}">
+</head>
+
+<body>
+    <div class="app-container">
+        <nav class="sidebar">
+            <div class="logo">
+                <div class="logo-icon"></div>
+                <h2>Network Delay and Throughput Measurement Tool</h2>
+            </div>
+            <ul class="nav-links">
+                <li class="active"><a href="#" data-target="simulation-view">Simulation</a></li>
+                <li><a href="#" data-target="calculator-view">Calculator</a></li>
+                <li><a href="#" data-target="topology-view">Topology</a></li>
+            </ul>
+        </nav>
+
+        <main class="main-content">
+            <header>
+                <h1 id="page-title">Simulation Studio</h1>
+                <button id="run-btn" class="btn-primary">
+                    <span class="btn-text">Run Simulation</span>
+                    <div class="spinner hidden"></div>
+                </button>
+            </header>
+
+            <div id="simulation-view" class="view-section active">
+                <div id="simulation-banner" class="simulation-banner glass-subtle" data-state="idle">
+                    <div class="simulation-banner-header">
+                        <span class="card-eyebrow" id="simulation-stage-label">Ready</span>
+                        <span class="simulation-timer" id="simulation-timer">0.0 / 10.0 s</span>
+                    </div>
+                    <p id="status-text">Start a run to watch the live route, measured values, and statistical comparison update in real time.</p>
+                    <div class="simulation-progress-track" aria-hidden="true">
+                        <div id="simulation-progress-bar" class="simulation-progress-bar"></div>
+                    </div>
+                    <p id="simulation-ack" class="simulation-ack hidden"></p>
+                </div>
+
+                <section class="simulation-hero-grid">
+                    <div class="active-tests-grid">
+                        <div class="active-test-card glass">
+                            <span class="card-eyebrow">Throughput Path</span>
+                            <h3 id="throughput-path-display">Client 1 (c1) -> Server 1 (srv1)</h3>
+                            <p id="throughput-route-display">Path details will update when the configuration loads.</p>
+                        </div>
+                        <div class="active-test-card glass">
+                            <span class="card-eyebrow">Delay Path</span>
+                            <h3 id="delay-path-display">Client 2 (c2) -> Server 2 (srv2)</h3>
+                            <p id="delay-route-display">Path details will update when the configuration loads.</p>
+                        </div>
+                    </div>
+
+                    <div class="simulation-flow-card glass">
+                        <span class="card-eyebrow">Live Route Animation</span>
+                        <h3>Packet Journey Across The Topology</h3>
+                        <p class="graph-subtitle">The animated lanes below mirror the selected throughput and delay routes so you can see which hosts and switches are active during a run.</p>
+
+                        <div class="flow-lanes">
+                            <div class="flow-lane flow-lane-throughput">
+                                <div class="flow-lane-header">
+                                    <span>Throughput Lane</span>
+                                    <strong id="throughput-flow-label">Waiting for route data</strong>
+                                </div>
+                                <p class="flow-lane-metrics" id="throughput-flow-metrics">The bottleneck, live sender rate, and active link will appear here while the simulation runs.</p>
+                                <div id="throughput-flow" class="route-flow"></div>
+                            </div>
+
+                            <div class="flow-lane flow-lane-delay">
+                                <div class="flow-lane-header">
+                                    <span>Delay Lane</span>
+                                    <strong id="delay-flow-label">Waiting for route data</strong>
+                                </div>
+                                <p class="flow-lane-metrics" id="delay-flow-metrics">The RTT samples, loss, and current hop will appear here while the simulation runs.</p>
+                                <div id="delay-flow" class="route-flow"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="stats-section">
+                    <div class="section-heading">
+                        <h2>Measured Results</h2>
+                        <p>Live readings taken from <code>iperf3</code> and <code>ping</code> after the current simulation run.</p>
+                    </div>
+
+                    <div class="stats-grid measured-grid">
+                        <div class="stat-card glass measured-card">
+                            <h3>Sent Throughput</h3>
+                            <div class="value" id="sent-tp">-- <span class="unit">Mbps</span></div>
+                            <div class="stat-meter">
+                                <div class="stat-meter-fill throughput-meter" id="sent-tp-meter"></div>
+                            </div>
+                            <p class="stat-footnote" id="sent-tp-footnote">Waiting for the next <code>iperf3</code> sender summary.</p>
+                        </div>
+
+                        <div class="stat-card glass measured-card">
+                            <h3>Recv Throughput</h3>
+                            <div class="value" id="recv-tp">-- <span class="unit">Mbps</span></div>
+                            <div class="stat-meter">
+                                <div class="stat-meter-fill throughput-meter secondary" id="recv-tp-meter"></div>
+                            </div>
+                            <p class="stat-footnote" id="recv-tp-footnote">Waiting for the next <code>iperf3</code> receiver summary.</p>
+                        </div>
+
+                        <div class="stat-card glass measured-card">
+                            <h3>Avg Delay</h3>
+                            <div class="value" id="avg-delay">-- <span class="unit">ms</span></div>
+                            <div class="stat-meter">
+                                <div class="stat-meter-fill delay-meter" id="avg-delay-meter"></div>
+                            </div>
+                            <p class="stat-footnote" id="avg-delay-footnote">Waiting for the next <code>ping</code> RTT average.</p>
+                        </div>
+
+                        <div class="stat-card glass measured-card highlight">
+                            <h3>Packet Loss</h3>
+                            <div class="value" id="pkt-loss">-- <span class="unit">%</span></div>
+                            <div class="stat-meter">
+                                <div class="stat-meter-fill loss-meter" id="pkt-loss-meter"></div>
+                            </div>
+                            <p class="stat-footnote" id="pkt-loss-footnote">Waiting for the next packet delivery summary.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="simulation-details-grid">
+                    <div class="analysis-card glass">
+                        <span class="card-eyebrow">Throughput Formula</span>
+                        <h3>How The Throughput Values Were Measured</h3>
+                        <div id="throughput-measurement-detail" class="formula-stack">
+                            <p class="empty-state">Run a simulation to see the sender and receiver throughput calculations.</p>
+                        </div>
+                    </div>
+
+                    <div class="analysis-card glass">
+                        <span class="card-eyebrow">Delay Formula</span>
+                        <h3>How Delay And Loss Were Measured</h3>
+                        <div id="delay-measurement-detail" class="formula-stack">
+                            <p class="empty-state">Run a simulation to see how <code>ping</code> produced RTT and packet loss.</p>
+                        </div>
+                    </div>
+
+                    <div class="analysis-card glass">
+                        <span class="card-eyebrow">Measured vs Calculated</span>
+                        <h3>Interpret The Live Results</h3>
+                        <div id="simulation-comparison-detail" class="formula-stack">
+                            <p class="empty-state">When measured data is available, this panel compares it with the calculated path metrics.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="graphs-section">
+                    <div class="graph-card glass">
+                        <h3>Throughput Over Time</h3>
+                        <p class="graph-subtitle">Measured <code>iperf3</code> throughput for the configured path. During a run, this chart updates live every interval.</p>
+                        <div class="img-container">
+                            <img id="throughput-graph" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
+                                alt="Throughput Graph will appear here">
+                        </div>
+                    </div>
+                    <div class="graph-card glass">
+                        <h3>Network Delay Over Time</h3>
+                        <p class="graph-subtitle">Measured <code>ping</code> round-trip times for the configured path. During a run, this chart updates with each reply.</p>
+                        <div class="img-container">
+                            <img id="delay-graph" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
+                                alt="Delay Graph will appear here">
+                        </div>
+                    </div>
+                    <div class="graph-card glass">
+                        <h3>Calculated vs Live Comparison</h3>
+                        <p class="graph-subtitle" id="comparison-graph-subtitle">Complete the 10-second live run to generate the calculated vs measured comparison.</p>
+                        <div class="img-container">
+                            <img id="comparison-graph" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
+                                alt="Comparison graph will appear here">
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div id="calculator-view" class="view-section">
+                <div class="glass calculator-panel">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="section-title">Calculated Path Metrics</h2>
+                            <p class="section-copy">Provide all the inputs and see the output in the same section. This workspace updates as soon as you change paths, packet size, or link properties.</p>
+                        </div>
+                        <span class="mode-badge" id="calc-mode-badge">Configured Preview</span>
+                    </div>
+                    <p class="section-copy calculator-copy" id="calc-mode-description">Derived from the selected route before a run starts: throughput uses the bottleneck link, delay sums link components, and loss compounds across the path.</p>
+
+                    <div class="calculator-workspace">
+                        <section class="calculator-column calculator-inputs">
+                            <div class="settings-layout">
+                                <section class="settings-card">
+                                    <span class="card-eyebrow">Throughput Test</span>
+                                    <h3>Configure <code>iperf3</code> Path</h3>
+                                    <p class="settings-copy">Throughput is calculated from the bottleneck bandwidth on the selected path and then verified during the simulation.</p>
+                                    <div class="settings-fields">
+                                        <label class="settings-field" for="throughput-src">
+                                            <span>Source Host</span>
+                                            <select id="throughput-src" name="throughput_src"></select>
+                                        </label>
+                                        <label class="settings-field" for="throughput-dst">
+                                            <span>Destination Host</span>
+                                            <select id="throughput-dst" name="throughput_dst"></select>
+                                        </label>
+                                    </div>
+                                    <p class="settings-preview" id="throughput-preview">Client 1 (c1) -> Server 1 (srv1)</p>
+                                </section>
+
+                                <section class="settings-card">
+                                    <span class="card-eyebrow">Delay Test</span>
+                                    <h3>Configure <code>ping</code> Path</h3>
+                                    <p class="settings-copy">Delay is calculated by summing transmission, propagation, processing, and queueing delay across the chosen route.</p>
+                                    <div class="settings-fields">
+                                        <label class="settings-field" for="delay-src">
+                                            <span>Source Host</span>
+                                            <select id="delay-src" name="delay_src"></select>
+                                        </label>
+                                        <label class="settings-field" for="delay-dst">
+                                            <span>Destination Host</span>
+                                            <select id="delay-dst" name="delay_dst"></select>
+                                        </label>
+                                    </div>
+                                    <p class="settings-preview" id="delay-preview">Client 2 (c2) -> Server 2 (srv2)</p>
+                                </section>
+                            </div>
+
+                            <section class="network-controls glass-subtle">
+                                <div class="section-heading">
+                                    <h2>Global Inputs</h2>
+                                    <p>Transmission delay uses packet size, while propagation delay uses distance divided by signal speed.</p>
+                                </div>
+                                <div class="settings-fields">
+                                    <label class="settings-field" for="packet-size">
+                                        <span>Packet Size (bytes)</span>
+                                        <input id="packet-size" name="packet_size_bytes" type="number" min="1" step="1" value="1500">
+                                    </label>
+                                    <label class="settings-field" for="propagation-speed">
+                                        <span>Propagation Speed (km/s)</span>
+                                        <input id="propagation-speed" name="propagation_speed_km_per_s" type="number" min="1" step="1000" value="200000">
+                                    </label>
+                                </div>
+                            </section>
+
+                            <section class="link-editor-section">
+                                <div class="section-heading">
+                                    <h2>Per-Link Inputs</h2>
+                                    <p>Edit any link profile and the output cards, route breakdowns, and topology overlays update automatically.</p>
+                                </div>
+                                <div id="link-editor-grid" class="link-editor-grid"></div>
+                            </section>
+
+                            <p class="settings-feedback" id="settings-feedback">Selections are saved locally in this browser and sent with the next simulation run.</p>
+                        </section>
+
+                        <section class="calculator-column calculator-outputs">
+                            <div class="calculator-output-summary">
+                                <div class="glass-subtle output-path-card">
+                                    <span class="card-eyebrow">Calculated Throughput Path</span>
+                                    <h3 id="calc-throughput-path-display">Client 1 (c1) -> Server 1 (srv1)</h3>
+                                    <p id="calc-throughput-route-display">Path details will update when the configuration loads.</p>
+                                </div>
+                                <div class="glass-subtle output-path-card">
+                                    <span class="card-eyebrow">Calculated Delay Path</span>
+                                    <h3 id="calc-delay-path-display">Client 2 (c2) -> Server 2 (srv2)</h3>
+                                    <p id="calc-delay-route-display">Path details will update when the configuration loads.</p>
+                                </div>
+                            </div>
+
+                            <div class="stats-grid">
+                                <div class="stat-card glass">
+                                    <h3>Theoretical Throughput</h3>
+                                    <div class="value" id="calc-throughput">-- <span class="unit">Mbps</span></div>
+                                </div>
+                                <div class="stat-card glass">
+                                    <h3>Bottleneck Link</h3>
+                                    <div class="value compact-value" id="calc-bottleneck">--</div>
+                                </div>
+                                <div class="stat-card glass">
+                                    <h3>Estimated RTT</h3>
+                                    <div class="value" id="calc-rtt">-- <span class="unit">ms</span></div>
+                                </div>
+                                <div class="stat-card glass">
+                                    <h3>Path Loss</h3>
+                                    <div class="value" id="calc-loss">-- <span class="unit">%</span></div>
+                                </div>
+                            </div>
+
+                            <div class="settings-preview-grid">
+                                <div class="settings-note-card">
+                                    <h4>Calculated Throughput Preview</h4>
+                                    <p id="preview-throughput">-- Mbps</p>
+                                </div>
+                                <div class="settings-note-card">
+                                    <h4>Estimated RTT Preview</h4>
+                                    <p id="preview-rtt">-- ms</p>
+                                </div>
+                                <div class="settings-note-card">
+                                    <h4>Expected Path Loss Preview</h4>
+                                    <p id="preview-loss">-- %</p>
+                                </div>
+                                <div class="settings-note-card">
+                                    <h4>Bottleneck Link Preview</h4>
+                                    <p id="preview-bottleneck">--</p>
+                                </div>
+                            </div>
+
+                            <div class="path-analysis-grid">
+                                <div class="analysis-card glass">
+                                    <span class="card-eyebrow">Throughput Breakdown</span>
+                                    <h3>How The Bottleneck Was Selected</h3>
+                                    <p class="graph-subtitle" id="throughput-graph-subtitle">Path: Client 1 (c1) -> Server 1 (srv1)</p>
+                                    <div id="throughput-breakdown" class="link-breakdown"></div>
+                                </div>
+                                <div class="analysis-card glass">
+                                    <span class="card-eyebrow">Delay Breakdown</span>
+                                    <h3>How The End-To-End Delay Was Summed</h3>
+                                    <p class="graph-subtitle" id="delay-graph-subtitle">Path: Client 2 (c2) -> Server 2 (srv2)</p>
+                                    <div id="delay-breakdown" class="link-breakdown"></div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+
+            <div id="topology-view" class="view-section">
+                <div class="glass topology-panel">
+                    <div class="section-heading">
+                        <div>
+                            <h2 class="section-title">Interactive Topology</h2>
+                            <p class="section-copy">Click a node or link to inspect it. Toggle the overlay mode to see the throughput route, delay route, or both at once.</p>
+                        </div>
+                        <div class="topology-toolbar">
+                            <button class="route-mode-btn active" data-route-mode="both" type="button">Show Both Paths</button>
+                            <button class="route-mode-btn" data-route-mode="throughput" type="button">Throughput Path</button>
+                            <button class="route-mode-btn" data-route-mode="delay" type="button">Delay Path</button>
+                            <button class="route-mode-btn" data-route-mode="none" type="button">Clear Overlay</button>
+                        </div>
+                    </div>
+
+                    <div class="topology-layout">
+                        <div class="topology-stage">
+                            <div class="topology-legend">
+                                <span class="legend-chip throughput">Throughput route</span>
+                                <span class="legend-chip delay">Delay route</span>
+                                <span class="legend-chip neutral">Click any node or link for details</span>
+                            </div>
+
+                            <div class="topology-diagram" role="img" aria-label="Interactive network topology showing three clients connected to a client edge switch, then a core switch, then a server edge switch connected to two servers.">
+                                <svg viewBox="0 0 960 520" aria-hidden="true">
+                                    <defs>
+                                        <linearGradient id="clientNode" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#0f172a" />
+                                            <stop offset="100%" stop-color="#1e293b" />
+                                        </linearGradient>
+                                        <linearGradient id="switchNode" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#1e293b" />
+                                            <stop offset="100%" stop-color="#334155" />
+                                        </linearGradient>
+                                        <linearGradient id="serverNode" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#3b0764" />
+                                            <stop offset="100%" stop-color="#581c87" />
+                                        </linearGradient>
+                                        <linearGradient id="coreNode" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#2563eb" />
+                                            <stop offset="100%" stop-color="#60a5fa" />
+                                        </linearGradient>
+                                    </defs>
+
+                                    <g class="topology-links">
+                                        <line data-link-id="c1_s2" x1="170" y1="135" x2="330" y2="210" />
+                                        <line data-link-id="c2_s2" x1="170" y1="260" x2="330" y2="260" />
+                                        <line data-link-id="c3_s2" x1="170" y1="385" x2="330" y2="310" />
+                                        <line data-link-id="s2_s1" x1="490" y1="260" x2="560" y2="260" />
+                                        <line data-link-id="s1_s3" x1="670" y1="260" x2="720" y2="260" />
+                                        <line data-link-id="srv1_s3" x1="810" y1="200" x2="720" y2="215" />
+                                        <line data-link-id="srv2_s3" x1="810" y1="320" x2="720" y2="305" />
+                                    </g>
+
+                                    <g class="topology-node topology-node-client" data-node-id="c1" tabindex="0">
+                                        <rect x="50" y="95" width="120" height="80" rx="22" fill="url(#clientNode)" />
+                                        <text x="110" y="128">Client 1</text>
+                                        <text x="110" y="152" class="node-subtitle">10.0.0.1</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-client" data-node-id="c2" tabindex="0">
+                                        <rect x="50" y="220" width="120" height="80" rx="22" fill="url(#clientNode)" />
+                                        <text x="110" y="253">Client 2</text>
+                                        <text x="110" y="277" class="node-subtitle">10.0.0.2</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-client" data-node-id="c3" tabindex="0">
+                                        <rect x="50" y="345" width="120" height="80" rx="22" fill="url(#clientNode)" />
+                                        <text x="110" y="378">Client 3</text>
+                                        <text x="110" y="402" class="node-subtitle">10.0.0.3</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-switch" data-node-id="s2" tabindex="0">
+                                        <rect x="330" y="190" width="160" height="140" rx="28" fill="url(#switchNode)" />
+                                        <text x="410" y="246">Client Edge</text>
+                                        <text x="410" y="272">Switch</text>
+                                        <text x="410" y="300" class="node-subtitle">Access aggregation</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-core" data-node-id="s1" tabindex="0">
+                                        <circle cx="610" cy="260" r="60" fill="url(#coreNode)" />
+                                        <text x="610" y="252">Core</text>
+                                        <text x="610" y="280">Switch</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-switch" data-node-id="s3" tabindex="0">
+                                        <rect x="720" y="155" width="140" height="210" rx="28" fill="url(#switchNode)" />
+                                        <text x="790" y="232">Server Edge</text>
+                                        <text x="790" y="258">Switch</text>
+                                        <text x="790" y="286" class="node-subtitle">Service aggregation</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-server" data-node-id="srv1" tabindex="0">
+                                        <rect x="810" y="130" width="110" height="90" rx="22" fill="url(#serverNode)" />
+                                        <text x="865" y="168">Server 1</text>
+                                        <text x="865" y="194" class="node-subtitle">10.0.0.10</text>
+                                    </g>
+
+                                    <g class="topology-node topology-node-server" data-node-id="srv2" tabindex="0">
+                                        <rect x="810" y="300" width="110" height="90" rx="22" fill="url(#serverNode)" />
+                                        <text x="865" y="338">Server 2</text>
+                                        <text x="865" y="364" class="node-subtitle">10.0.0.11</text>
+                                    </g>
+
+                                    <g class="topology-runtime-markers">
+                                        <circle id="topology-throughput-marker" class="topology-route-marker throughput hidden-marker" cx="170" cy="135" r="10" />
+                                        <circle id="topology-delay-marker" class="topology-route-marker delay hidden-marker" cx="170" cy="260" r="10" />
+                                    </g>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <aside class="topology-inspector glass-subtle">
+                            <span class="card-eyebrow">Inspector</span>
+                            <h3 id="topology-inspector-title">Select a node or link</h3>
+                            <div id="topology-inspector-body" class="inspector-body">
+                                <p class="empty-state">Click a host, switch, or link on the diagram to inspect its current values and how it contributes to the selected paths.</p>
+                            </div>
+                        </aside>
+                    </div>
+
+                    <div class="topology-table-card">
+                        <div class="section-heading">
+                            <h2>Current Link Profile Snapshot</h2>
+                            <p>The table below updates with the latest configured or live link values depending on the current calculation mode.</p>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="link-table">
+                                <thead>
+                                    <tr>
+                                        <th>Link</th>
+                                        <th>Bandwidth</th>
+                                        <th>Distance</th>
+                                        <th>Processing</th>
+                                        <th>Queueing</th>
+                                        <th>Loss</th>
+                                        <th>Calculated Delay</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="topology-link-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js', v=9) }}"></script>
+</body>
+
+</html>

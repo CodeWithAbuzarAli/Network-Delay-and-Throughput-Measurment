@@ -1,0 +1,2 @@
+# Architecture
+Modular layout.
